@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import stat
@@ -14,6 +15,7 @@ from airbnb_ops.db_path import (
     VERCEL_DATABASE_PATH,
     default_database_path,
 )
+from vercel_path import RestorePublicPath
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -141,3 +143,47 @@ print("ok")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "ok" in result.stdout
     assert not (app_dir / "data").exists()
+
+
+def test_vercel_config_does_not_rewrite_public_paths_to_function_file():
+    config = json.loads((REPO_ROOT / "vercel.json").read_text())
+    destinations = [
+        rule.get("destination")
+        for rule in config.get("rewrites", [])
+        if isinstance(rule, dict)
+    ]
+    assert "/api/index.py" not in destinations
+    assert "/api/index" not in destinations
+
+
+def test_restore_public_path_recovers_health_from_raw_uri():
+    captured = {}
+
+    def inner(environ, start_response):
+        captured["path"] = environ.get("PATH_INFO")
+        start_response("200 OK", [("Content-Type", "text/plain")])
+        return [b"ok"]
+
+    wrapped = RestorePublicPath(inner)
+    wrapped(
+        {"PATH_INFO": "/api/index.py", "RAW_URI": "/health?probe=1"},
+        lambda status, headers: None,
+    )
+    assert captured["path"] == "/health"
+
+
+def test_rewritten_function_path_still_serves_homepage_and_health():
+    from api.index import app
+
+    client = app.test_client()
+    home = client.get("/", environ_overrides={"PATH_INFO": "/api/index.py", "RAW_URI": "/"})
+    health = client.get(
+        "/health",
+        environ_overrides={"PATH_INFO": "/api/index.py", "RAW_URI": "/health"},
+    )
+
+    assert home.status_code == 200
+    assert b"Temporal intelligence for operations." in home.data
+    assert health.status_code == 200
+    assert health.get_json() == {"status": "ok"}
+
