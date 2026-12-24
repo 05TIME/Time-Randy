@@ -14,11 +14,13 @@ from pathlib import Path
 
 from flask import Blueprint, Response, request
 
+from .db_path import default_database_path
+
 bp = Blueprint("github_webhook", __name__, url_prefix="/webhooks/github")
 
 
 def _database_path() -> Path:
-    return Path(os.getenv("AIRBNB_DB_PATH", "data/airbnb_ops.sqlite3"))
+    return Path(default_database_path())
 
 
 def _verify_signature(body: bytes, signature: str | None, secret: str) -> bool:
