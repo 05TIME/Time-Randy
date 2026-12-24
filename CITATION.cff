@@ -1,0 +1,34 @@
+cff-version: 1.2.0
+message: "If you use this repository or cite the associated preprint, please cite the preprint listed under preferred-citation."
+title: "TIMEŒ"
+type: software
+authors:
+  - family-names: Idaeho
+    given-names: Randy
+    orcid: "https://orcid.org/0009-0002-4667-1478"
+repository-code: "https://github.com/05TIME/Time-Randy"
+license: MIT
+preferred-citation:
+  type: unpublished
+  title: "Casimir Baseline Physics and an Experimental Validation Programme"
+  authors:
+    - family-names: Idaeho
+      given-names: Randy
+      orcid: "https://orcid.org/0009-0002-4667-1478"
+  version: "1.0"
+  date-released: "2026-12-24"
+  license: CC-BY-4.0
+  url: "https://github.com/05TIME/Time-Randy"
+  abstract: "A preprint-style working paper establishing the ideal Casimir parallel-plate baseline and proposing a controlled experimental validation programme. It distinguishes established Casimir physics from unvalidated TIMEŒ extensions. No new experimental data are presented; this manuscript has not been peer reviewed."
+  keywords:
+    - "Casimir effect"
+    - "quantum electrodynamics"
+    - "force metrology"
+    - "atomic force microscopy"
+    - "experimental validation"
+    - "TIMEŒ"
+  identifiers:
+    - type: doi
+      value: "10.5281/zenodo.25603739"
+      description: "Reserved Zenodo DOI (pending publication). The record is in review with the Quantum Technology Initiative community on Zenodo; the DOI does not resolve until the record is published."
+  notes: "Non-peer-reviewed preprint / working manuscript; presents no new experimental data. Reserved Zenodo DOI 10.5281/zenodo.25603739 pending publication."
