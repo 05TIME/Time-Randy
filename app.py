@@ -1,4 +1,4 @@
-from flask import Flask, render_template_string, request
+from flask import Flask, jsonify, render_template_string, request
 
 from airbnb_ops.brief_routes import bp as airbnb_brief_bp
 from airbnb_ops.dashboard_routes import bp as airbnb_dashboard_bp
@@ -22,6 +22,11 @@ CAUSAL_DB = {
     'me': {'prediction': "Built from phone. No Mac. No hype. Pure temporal grind.", 'branch': "Mobile-first reality."},
     'elon': {'prediction': "Tesla + xAI merge? Valuation 10× in alt branch. Causal: AI autonomy → robotaxi dominance → energy grid shift.", 'branch': "Godfather-approved moonshot."}
 }
+
+
+@app.route('/health')
+def health():
+    return jsonify({"status": "ok"})
 
 
 @app.route('/')

@@ -10,13 +10,14 @@ import sqlite3
 from pathlib import Path
 from typing import Iterable
 
+from .db_path import default_database_path
 from .service import Booking, Expense
 
 
 class SQLiteStore:
-    def __init__(self, path: str = "data/airbnb_ops.sqlite3") -> None:
-        self.path = path
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    def __init__(self, path: str | None = None) -> None:
+        self.path = path or default_database_path()
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
     def _connect(self):

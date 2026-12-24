@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, render_template_string, request
 from .airbnb_ical import AirbnbICalAdapter
 from .pricing import recommend_rate
 from .service import AirbnbOpsService, Booking, Expense, PropertyConfig, money
+from .db_path import default_database_path
 from .sqlite_store import SQLiteStore as PersistedSQLiteStore
 from .store import SQLiteStore
 from .sync import sync_channel
@@ -26,15 +27,13 @@ def _config() -> PropertyConfig:
 
 
 def _store() -> SQLiteStore:
-    path = os.getenv("TIMEOE_AIRBNB_DB") or os.getenv("AIRBNB_DB_PATH") or "data/airbnb_ops.sqlite3"
-    return SQLiteStore(path)
+    return SQLiteStore(default_database_path())
 
 
 def _service() -> AirbnbOpsService:
     # Prefer the persisted ledger/config when present. This keeps the command
     # center consistent with the ledger used by the migration/test suite.
-    path = os.getenv("TIMEOE_AIRBNB_DB") or os.getenv("AIRBNB_DB_PATH") or "data/airbnb_ops.sqlite3"
-    persisted = PersistedSQLiteStore(path)
+    persisted = PersistedSQLiteStore(default_database_path())
     service = persisted.load_service()
     if not service.config.property_name:
         service = AirbnbOpsService(_config())

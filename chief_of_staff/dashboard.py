@@ -5,6 +5,7 @@ from datetime import date
 
 from flask import Blueprint, render_template_string
 
+from airbnb_ops.db_path import default_database_path
 from airbnb_ops.sqlite_store import SQLiteStore
 from airbnb_ops.task_engine import upcoming_tasks
 from .airbnb_adapter import signal_from_airbnb_summary
@@ -37,7 +38,7 @@ def _money(value):
 
 @bp.get("/chief-of-staff")
 def dashboard():
-    db_path = os.getenv("AIRBNB_DB_PATH", "data/airbnb_ops.sqlite3")
+    db_path = default_database_path()
     signals = []
     tasks = []
     live = os.path.exists(db_path)

@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+from .db_path import default_database_path
 from .service import AirbnbOpsService, Booking, Expense, PropertyConfig
 
 
@@ -34,8 +35,8 @@ CREATE TABLE IF NOT EXISTS expenses (
 
 
 class SQLiteStore:
-    def __init__(self, path: str | Path = "data/airbnb_ops.sqlite3") -> None:
-        self.path = Path(path)
+    def __init__(self, path: str | Path | None = None) -> None:
+        self.path = Path(path or default_database_path())
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()
 
