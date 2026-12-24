@@ -1,80 +1,43 @@
-# TIMEŒ OS
-Temporal Causality Engine + AI operating system.
+# TIMEŒ — Casimir Baseline Physics and Research Repository
 
-## Current business units
+**Casimir Baseline Physics and an Experimental Validation Programme**  
+Author: [Randy Idaeho](https://orcid.org/0009-0002-4667-1478) · Version 1.0 · 24 December 2026 · Licence: CC BY 4.0 (repository code: MIT)
 
-### Airbnb Ops — Lekki Phase 1 2BR
-The Airbnb unit is a first-class operational domain with:
+- **Status:** In review on Zenodo (Quantum Technology Initiative community) — **not peer-reviewed**, **no new experimental data**
+- **Reserved DOI:** `10.5281/zenodo.25603739` *(pending publication; this DOI does not resolve until the Zenodo record is published)*
+- **Citation metadata:** [`CITATION.cff`](CITATION.cff)
 
-- persistent booking and expense ledger
-- occupancy and ADR calculations
-- finance and debt controls
-- turnover workflow primitives
-- inventory and maintenance tracking
-- occupancy forecasting
-- advisory dynamic pricing
-- escalation policies
-- `/airbnb` dashboard
-- `/airbnb/finance/snapshot` API
+## Overview
 
-The system is provider-agnostic. It does not claim direct Airbnb API access and does not automatically change listing prices or send guest messages.
+This working manuscript establishes the ideal Casimir parallel-plate baseline and outlines a staged sphere–plate experimental validation programme (apparatus validation, conventional baseline reproduction, independent replication, and only then extension testing).
 
-## Authentication and security
+It strictly distinguishes **established Casimir physics** from **unvalidated TIMEŒ hypotheses**. Temporal Vacuum Resonance (TVR), Causal Gravity-Dark Coupling (CGDC), and the Temporal Rocket Equation (TRE) are neither derived nor validated here. The paper presents no new experimental data and makes no propulsion, vacuum-energy extraction, or free-energy claims.
 
-TIMEŒ API endpoints under `/timeoe/*` require a Supabase Auth access token in the request header:
+## Scope & planned additions
 
-```text
-Authorization: Bearer <access-token>
-```
+- Publication of the Zenodo record (`10.5281/zenodo.25603739`) once community review completes
+- Dedicated physics documentation and reproducible Python analysis/simulation files (no Casimir simulation code, raw data, or manuscript PDFs are committed to `main` yet)
+- An arXiv-ready LaTeX manuscript (`quant-ph`) addressing missing derivations, real-material/roughness/temperature corrections, calibration, uncertainty and artefact budgets, and conservation-law checks
 
-The API verifies that token against Supabase Auth before reading or changing command/event data. It then authorizes the authenticated user against the requested business using either `businesses.owner_id` or a row in `memberships`.
+## Repository layout
 
-The server uses `SUPABASE_SERVICE_ROLE_KEY` only for trusted server-side database access. It must never be exposed to browsers or committed to Git.
+This repository currently hosts the separate **TIMEŒ OS** Python/Flask application (`app.py`, `auth.py`, `timeoe_api.py`, `timeoe_engine.py`, `api/`, `airbnb_ops/`, `chief_of_staff/`, `forex/`, `portfolio/`, `ui/`, `tests/`, `vercel.json`) under the MIT licence. Those application files are unrelated to the Casimir baseline calculations in the manuscript.
 
-The public/publishable Supabase key used for token verification is configured as `SUPABASE_PUBLISHABLE_KEY`. Keep it separate from the service-role secret.
+<details>
+<summary>TIMEŒ OS software setup (separate application code)</summary>
 
-GitHub webhook requests to `/webhooks/github` are authenticated with `X-Hub-Signature-256` using `GITHUB_WEBHOOK_SECRET` and HMAC-SHA256. Invalid signatures are rejected.
-
-Production secrets belong in the deployment platform's environment/secret store, not in source control.
-
-## Local development
+Run locally with:
 
 ```bash
 python -m pip install -r requirements.txt
 python app.py
 ```
 
-Then open `/airbnb`.
+Environment configuration template: `.env.example`. Command and event routes under `/timeoe/*` verify a Supabase Auth JWT (`Authorization: Bearer <access-token>`) and authorise access via `businesses.owner_id` or `memberships`; `/timeoe/worker` authorises with `TIMEOE_WORKER_SECRET`. GitHub webhooks to `/webhooks/github` verify `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET` (HMAC-SHA256). Keep `SUPABASE_SERVICE_ROLE_KEY` server-side only and never commit secrets.
 
-## Architecture
+</details>
 
-```text
-User / Client
-      |
-      | Supabase Auth JWT
-      v
-TIMEŒ Flask API
-      |
-      +--> authenticate JWT against Supabase Auth
-      |
-      +--> authorize business owner/member
-      |
-      +--> Supabase (service-role, server-side only)
-      |
-      +--> GitHub webhook (HMAC signature verification)
-      |
-      v
-Commands / Tasks / Events
+## Licence
 
-Chief of Staff
-      |
-   Lead Agent
-      |
-  Airbnb Ops Agent
-  |   |   |   |   |
-Booking Finance Turnover Inventory Maintenance
-      |
- Risk / Escalation
-      |
- Forecast + Pricing Intelligence
-```
+- **Preprint / working manuscript:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- **Repository code:** MIT (see [`LICENSE`](LICENSE))
