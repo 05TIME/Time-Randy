@@ -122,11 +122,13 @@ def _hauntrace_observations(events):
         # Use a synthetic sequence ID; never copy a source record or guest identifier.
         event_id = "event-" + str(index + 1)
         raw_type = event.get("type") or event.get("event_type") or "unspecified"
-        event_type = (
-            raw_type[:80]
-            if isinstance(raw_type, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", raw_type)
-            else "unspecified"
-        )
+        known_types = {
+            "booking", "check-in", "check_in", "check-out", "check_out",
+            "payment", "maintenance", "cleaning", "cancellation",
+            "message", "incident", "status_change", "other",
+        }
+        normalized_type = raw_type.strip().lower() if isinstance(raw_type, str) else ""
+        event_type = normalized_type if normalized_type in known_types else "unspecified"
         raw_timestamp = event.get("timestamp") or event.get("occurred_at") or event.get("date")
         if raw_timestamp is None:
             timestamp = None
