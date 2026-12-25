@@ -155,15 +155,19 @@ def _record_hauntrace_for_run(client, user_id: str, access_token: str, scenario:
     observations = _hauntrace_observations(scenario.get("events") or [])
     if not observations:
         return {"status": "no_events"}
-    chambers = (
-        client.table("timeoe_chambers").select("business_id")
-        .eq("id", scenario["chamber_id"]).eq("owner_id", user_id).limit(1).execute().data or []
-    )
+    try:
+        chambers = (
+            client.table("timeoe_chambers").select("id")
+            .eq("id", scenario["chamber_id"]).eq("owner_id", user_id).limit(1).execute().data or []
+        )
+    except Exception:
+        # Trace capture is best-effort; do not strand an already queued run.
+        return {"status": "failed", "error": "owning chamber lookup failed"}
     if not chambers:
         return {"status": "failed", "error": "owning chamber could not be verified"}
-    # CHAMBER currently enforces owner-scoped RLS. For a personal chamber, the
-    # owner's UUID is the tenant scope; shared business membership is not enabled here.
-    business_id = chambers[0].get("business_id") or user_id
+    # The active CHAMBER authorization model is owner-scoped, not business-member
+    # scoped. Use the authenticated owner UUID until a membership model is deployed.
+    business_id = user_id
     payload = {
         "businessId": str(business_id),
         "commandId": run_id,
@@ -420,13 +424,8 @@ def get_simulation_run_trace(scenario_id: str, run_id: str):
     )
     if not chambers:
         return _json_error("scenario not found", 404)
-    chamber = (
-        client.table("timeoe_chambers").select("business_id")
-        .eq("id", chambers[0]["chamber_id"]).eq("owner_id", user_id).limit(1).execute().data or []
-    )
-    if not chamber:
-        return _json_error("chamber not found", 404)
-    business_id = chamber[0].get("business_id") or user_id
+    # Keep trace scope consistent with the current owner-only RLS model.
+    business_id = user_id
     scheme, _, access_token = request.headers.get("Authorization", "").partition(" ")
     if scheme.lower() != "bearer" or not access_token:
         return unauthorized_response("missing bearer token")
