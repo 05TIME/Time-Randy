@@ -46,6 +46,8 @@ def _historical_result(scenario):
             raise ValueError(f"event {index} timestamp must be an ISO-8601 string")
         try:
             parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
         except ValueError as exc:
             raise ValueError(f"event {index} timestamp is invalid") from exc
         dated.append((parsed, index))
