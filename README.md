@@ -50,6 +50,7 @@ After applying `supabase/migrations/20261225000100_timeoe_chamber.sql`, the auth
 - `POST /chambers/<chamber_id>/scenarios` — create a scenario with `historical`, `forecast`, `causal`, or `counterfactual` mode
 - `POST /scenarios/<scenario_id>/runs` — queue a simulation-run record
 - `GET /scenarios/<scenario_id>/runs` — list run records
+- `GET /scenarios/<scenario_id>/runs/<run_id>/trace` — retrieve and verify the HAUNTRACE trace linked to a run
 - Supabase Edge Function `POST https://yauaylftivkrhtaiepnu.supabase.co/functions/v1/timeoe-chamber-worker` — process the authenticated user's queued runs
 
 User routes require a valid Supabase Auth bearer token and use the caller JWT with database RLS. The Edge Function also requires a valid Supabase Auth JWT and uses the caller's RLS-scoped access; it does not expose or require a service-role key. Apply the migration before using persistent endpoints.
@@ -57,6 +58,11 @@ User routes require a valid Supabase Auth bearer token and use the caller JWT wi
 The append-only `timeoe_execution_traces` table is also provisioned for HAUNTRACE audit envelopes. It has RLS enabled, no anonymous grants, and authenticated owner-only `SELECT`/`INSERT`; ordinary users cannot update or delete traces. The storage schema is ready, but the HAUNTRACE runtime/API bridge is still being implemented and traces are not yet created automatically by simulation runs. Until a shared business-membership model is added to this CHAMBER project, the personal owner UUID is the tenant scope for traces.
 
 The deployed `timeoe-chamber-worker` Edge Function supports bounded descriptive processing for historical scenarios: it counts events and orders valid timestamps. Forecast, causal and counterfactual runs are moved to `WAITING` until validated mode-specific models and evaluation protocols exist. Invoke it with `POST` and the signed-in user's Supabase access token in the `Authorization: Bearer` header; the optional JSON body accepts `{"limit":5}` (maximum 10). A completed descriptive run does not establish causation or independently verify source evidence. A counterfactual does not change actual history.
+
+
+HAUNTRACE persistence is provisioned by migrations `20261225210744_timeoe_hauntrace_execution_traces` and `20261225211129_timeoe_hauntrace_simulation_run_link`. Historical runs attempt a descriptive-only HAUNTRACE timeline trace when the private service is configured; the response includes a `hauntrace.status` and, when recorded, a `trace_id`. Forecast, causal and counterfactual runs are not sent to this historical-only agent.
+
+To enable the bridge, set `TIMEOE_HAUNTRACE_URL` and `TIMEOE_HAUNTRACE_SERVICE_TOKEN` on the Flask TIMEŒ service. Deploy the HAUNTRACE Render service with `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and the same `TIMEOE_HAUNTRACE_SERVICE_TOKEN`. The internal token must remain server-side only. The HAUNTRACE service also validates the caller's Supabase bearer token and writes through that user token so owner RLS applies. Until the service is deployed and these variables are configured, run creation remains available and the trace status is `pending`.
 
 ## Support TIMEŒ
 

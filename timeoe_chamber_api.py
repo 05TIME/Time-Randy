@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import os
 import json
+import re
+import uuid
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
@@ -82,6 +85,119 @@ def _invoke_worker(access_token: str, limit: int = 5):
         return None, "worker returned HTTP " + str(exc.code)
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         return None, "worker invocation failed: " + type(exc).__name__
+
+
+def _invoke_hauntrace(access_token: str, method: str, path: str, payload=None):
+    """Call the private HAUNTRACE service with both the internal token and user JWT."""
+    base_url = (os.environ.get("TIMEOE_HAUNTRACE_URL") or "").rstrip("/")
+    service_token = os.environ.get("TIMEOE_HAUNTRACE_SERVICE_TOKEN") or ""
+    if not base_url or not service_token:
+        return None, "HAUNTRACE service is not configured"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "Authorization": "Bearer " + access_token,
+        "X-TIMEOE-Service-Token": service_token,
+        "Accept": "application/json",
+    }
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base_url + path, data=data, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return json.loads(response.read().decode("utf-8")), None
+    except urllib.error.HTTPError as exc:
+        return None, "HAUNTRACE service returned HTTP " + str(exc.code)
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        return None, "HAUNTRACE request failed: " + type(exc).__name__
+
+
+def _hauntrace_observations(events):
+    """Whitelist low-detail event fields; discard arbitrary source payloads."""
+    if not isinstance(events, list):
+        return []
+    observations = []
+    for index, event in enumerate(events[:1000]):
+        if not isinstance(event, dict):
+            continue
+        # Use a synthetic sequence ID; never copy a source record or guest identifier.
+        event_id = "event-" + str(index + 1)
+        raw_type = event.get("type") or event.get("event_type") or "unspecified"
+        known_types = {
+            "booking", "check-in", "check_in", "check-out", "check_out",
+            "payment", "maintenance", "cleaning", "cancellation",
+            "message", "incident", "status_change", "other",
+        }
+        normalized_type = raw_type.strip().lower() if isinstance(raw_type, str) else ""
+        event_type = normalized_type if normalized_type in known_types else "unspecified"
+        raw_timestamp = event.get("timestamp") or event.get("occurred_at") or event.get("date")
+        if raw_timestamp is None:
+            timestamp = None
+        elif isinstance(raw_timestamp, str) and re.fullmatch(
+            r"\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?",
+            raw_timestamp,
+        ):
+            timestamp = raw_timestamp[:64]
+        else:
+            # Preserve the fact that the timestamp was invalid, not its raw contents.
+            timestamp = "invalid"
+        observations.append({
+            "eventId": event_id,
+            "eventType": event_type,
+            "timestamp": timestamp,
+        })
+    return observations
+
+
+def _record_hauntrace_for_run(client, user_id: str, access_token: str, scenario: dict, run_id: str):
+    """Record historical timeline metadata; never blocks the existing run queue."""
+    if scenario.get("mode") != "historical":
+        return {"status": "not_applicable", "reason": "HAUNTRACE timeline agent is historical-only"}
+    observations = _hauntrace_observations(scenario.get("events") or [])
+    if not observations:
+        return {"status": "no_events"}
+    try:
+        chambers = (
+            client.table("timeoe_chambers").select("id")
+            .eq("id", scenario["chamber_id"]).eq("owner_id", user_id).limit(1).execute().data or []
+        )
+    except Exception:
+        # Trace capture is best-effort; do not strand an already queued run.
+        return {"status": "failed", "error": "owning chamber lookup failed"}
+    if not chambers:
+        return {"status": "failed", "error": "owning chamber could not be verified"}
+    # The active CHAMBER authorization model is owner-scoped, not business-member
+    # scoped. Use the authenticated owner UUID until a membership model is deployed.
+    business_id = user_id
+    payload = {
+        "businessId": str(business_id),
+        "commandId": run_id,
+        "taskId": str(scenario["id"]),
+        "observations": observations,
+        "seed": 0,
+        "startMs": 0,
+        "stepMs": 1,
+    }
+    result, invoke_error = _invoke_hauntrace(access_token, "POST", "/v1/runs", payload)
+    if invoke_error or not isinstance(result, dict):
+        status = "pending" if invoke_error == "HAUNTRACE service is not configured" else "failed"
+        return {"status": status, "error": invoke_error or "invalid HAUNTRACE response"}
+    try:
+        trace_id = str(uuid.UUID(str(result.get("traceId"))))
+    except (ValueError, TypeError, AttributeError):
+        return {"status": "failed", "error": "HAUNTRACE returned an invalid trace ID"}
+    try:
+        client.table("timeoe_simulation_runs").update(
+            {"hauntrace_trace_id": trace_id}
+        ).eq("id", run_id).eq("owner_id", user_id).execute()
+        linked = (
+            client.table("timeoe_simulation_runs").select("hauntrace_trace_id")
+            .eq("id", run_id).eq("owner_id", user_id).limit(1).execute().data or []
+        )
+    except Exception:
+        return {"status": "trace_created_unlinked", "trace_id": trace_id}
+    if not linked or linked[0].get("hauntrace_trace_id") != trace_id:
+        return {"status": "trace_created_unlinked", "trace_id": trace_id}
+    return {"status": "recorded", "trace_id": trace_id}
 
 
 def _business_access(client, user_id: str, business_id: str | None):
@@ -252,12 +368,19 @@ def create_simulation_run(scenario_id: str):
         return _json_error("simulation run could not be queued", 500)
 
     scheme, _, access_token = request.headers.get("Authorization", "").partition(" ")
+    hauntrace = (
+        _record_hauntrace_for_run(client, user_id, access_token, scenario, str(created[0]["id"]))
+        if scheme.lower() == "bearer"
+        else {"status": "failed", "error": "missing bearer token"}
+    )
     worker_result, worker_error = _invoke_worker(access_token) if scheme.lower() == "bearer" else (None, "missing bearer token")
+    created[0]["hauntrace_trace_id"] = hauntrace.get("trace_id")
     return jsonify({
         "item": created[0],
         "execution": "worker_invoked" if worker_result is not None else "queued_worker_pending",
         "worker": worker_result,
         "worker_error": worker_error,
+        "hauntrace": hauntrace,
     }), 202
 
 
@@ -278,3 +401,37 @@ def list_simulation_runs(scenario_id: str):
         .order("created_at", desc=True).limit(100).execute().data or []
     )
     return jsonify({"items": rows, "count": len(rows)})
+
+
+@bp.get("/scenarios/<scenario_id>/runs/<run_id>/trace")
+def get_simulation_run_trace(scenario_id: str, run_id: str):
+    client, user_id, error = _context()
+    if error:
+        return error
+    rows = (
+        client.table("timeoe_simulation_runs").select("id,scenario_id,hauntrace_trace_id")
+        .eq("id", run_id).eq("scenario_id", scenario_id).eq("owner_id", user_id)
+        .limit(1).execute().data or []
+    )
+    if not rows:
+        return _json_error("simulation run not found", 404)
+    trace_id = rows[0].get("hauntrace_trace_id")
+    if not trace_id:
+        return jsonify({"status": "not_available", "reason": "No HAUNTRACE trace is linked to this run."}), 409
+    chambers = (
+        client.table("timeoe_scenarios").select("chamber_id")
+        .eq("id", scenario_id).eq("owner_id", user_id).limit(1).execute().data or []
+    )
+    if not chambers:
+        return _json_error("scenario not found", 404)
+    # Keep trace scope consistent with the current owner-only RLS model.
+    business_id = user_id
+    scheme, _, access_token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not access_token:
+        return unauthorized_response("missing bearer token")
+    query = urllib.parse.urlencode({"businessId": str(business_id)})
+    path = "/v1/traces/" + urllib.parse.quote(str(trace_id), safe="") + "?" + query
+    result, invoke_error = _invoke_hauntrace(access_token, "GET", path)
+    if invoke_error or result is None:
+        return jsonify({"status": "unavailable", "error": invoke_error or "HAUNTRACE returned no response"}), 503
+    return jsonify(result)
