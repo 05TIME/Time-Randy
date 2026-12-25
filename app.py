@@ -48,7 +48,7 @@ button,input,textarea,select{font:inherit}button{cursor:pointer;border:1px solid
 @media(max-width:760px){.wide,.side,.half{grid-column:span 12}.shell{padding:18px 14px 40px}.top{align-items:flex-start}}
 </style></head><body><main class="shell">
 <header class="top"><div><div class="brand">TIMEŒ / APP</div><div class="sub">Temporal intelligence workspace</div></div><div class="row"><span id="sessionState" class="pill">SIGNED OUT</span><button id="signOut" class="secondary" style="display:none">Sign out</button></div></header>
-<section class="hero"><div class="eyebrow">INTELLIGENCE ACROSS TIME</div><h1>Understand events.<br>Explore what comes next.</h1><p class="lead">A secure workspace for historical analysis, scenario design and evidence-aware simulation. Start with TIMEŒ CHAMBER.</p></section>
+<section class="hero"><p class="sub">Temporal intelligence for operations.</p><div class="eyebrow">INTELLIGENCE ACROSS TIME</div><h1>Understand events.<br>Explore what comes next.</h1><p class="lead">A secure workspace for historical analysis, scenario design and evidence-aware simulation. Start with TIMEŒ CHAMBER.</p></section>
 <section id="login" class="card" style="max-width:520px"><h2>Sign in to TIMEŒ</h2><p class="muted">Use your existing TIMEŒ Supabase account. Your password is sent directly to Supabase Auth and is not stored by this page.</p>
 <div class="field"><label>Email</label><input id="email" type="email" autocomplete="username" placeholder="you@example.com"></div>
 <div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Your password"></div>
