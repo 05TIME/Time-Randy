@@ -37,6 +37,16 @@ Environment configuration template: `.env.example`. Command and event routes und
 
 </details>
 
+## Support TIMEŒ
+
+If you find our open-source software or baseline research notes and working manuscript useful and would like to support ongoing development, voluntary donations are welcome via Solana.
+
+- **Network:** Solana only (SOL or USDC on Solana)
+- **Address:** `G6MHaPZqC5Mes4Yr84pAbc6GcsFAJ8M7NZptUyPcAfuD`
+- **Confirmation (optional):** Share your transaction signature with @RandyIdaeho on X or via GitHub (`05TIME/Time-Randy`) so we can acknowledge your support.
+
+**Note:** Please verify the full address and confirm you are sending on the **Solana** network before approving a transfer; funds sent on other networks (such as Ethereum, Base, or Polygon) cannot be recovered. Donations are voluntary contributions toward independent research and software work (not tax-deductible charitable gifts).
+
 ## Licence
 
 - **Preprint / working manuscript:** [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
