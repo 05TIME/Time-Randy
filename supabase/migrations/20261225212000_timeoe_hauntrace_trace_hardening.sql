@@ -1,7 +1,6 @@
 -- Harden authenticated HAUNTRACE trace appends.
--- A trace may use the caller's personal UUID or a business scope attached to
--- a chamber owned by the caller. This matches the current owner-scoped CHAMBER
--- model; shared business membership is not enabled by this schema.
+-- Until shared business membership is implemented, trace scope is the caller's
+-- own UUID. This prevents an authenticated client from claiming another tenant.
 
 alter table public.timeoe_execution_traces
   add constraint timeoe_execution_traces_payload_size_check
