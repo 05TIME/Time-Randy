@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import json
+import re
 import uuid
 import urllib.error
 import urllib.parse
@@ -102,7 +103,7 @@ def _invoke_hauntrace(access_token: str, method: str, path: str, payload=None):
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(base_url + path, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=15) as response:
+        with urllib.request.urlopen(req, timeout=5) as response:
             return json.loads(response.read().decode("utf-8")), None
     except urllib.error.HTTPError as exc:
         return None, "HAUNTRACE service returned HTTP " + str(exc.code)
@@ -118,13 +119,29 @@ def _hauntrace_observations(events):
     for index, event in enumerate(events[:1000]):
         if not isinstance(event, dict):
             continue
-        event_id = event.get("id") or event.get("event_id") or ("event-" + str(index + 1))
-        event_type = event.get("type") or event.get("event_type") or "unspecified"
-        timestamp = event.get("timestamp") or event.get("occurred_at") or event.get("date")
+        # Use a synthetic sequence ID; never copy a source record or guest identifier.
+        event_id = "event-" + str(index + 1)
+        raw_type = event.get("type") or event.get("event_type") or "unspecified"
+        event_type = (
+            raw_type[:80]
+            if isinstance(raw_type, str) and re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", raw_type)
+            else "unspecified"
+        )
+        raw_timestamp = event.get("timestamp") or event.get("occurred_at") or event.get("date")
+        if raw_timestamp is None:
+            timestamp = None
+        elif isinstance(raw_timestamp, str) and re.fullmatch(
+            r"\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2}))?",
+            raw_timestamp,
+        ):
+            timestamp = raw_timestamp[:64]
+        else:
+            # Preserve the fact that the timestamp was invalid, not its raw contents.
+            timestamp = "invalid"
         observations.append({
-            "eventId": str(event_id)[:128],
-            "eventType": str(event_type)[:80],
-            "timestamp": str(timestamp)[:64] if timestamp is not None else None,
+            "eventId": event_id,
+            "eventType": event_type,
+            "timestamp": timestamp,
         })
     return observations
 
