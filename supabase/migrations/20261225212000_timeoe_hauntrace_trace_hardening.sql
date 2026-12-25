@@ -14,13 +14,5 @@ create policy "owners append own execution traces"
   with check (
     (select auth.uid()) = owner_id
     and (select auth.uid()) = actor_id
-    and (
-      business_id = (select auth.uid())
-      or exists (
-        select 1
-        from public.timeoe_chambers as chamber
-        where chamber.owner_id = (select auth.uid())
-          and chamber.business_id = timeoe_execution_traces.business_id
-      )
-    )
+    and business_id = (select auth.uid())
   );
