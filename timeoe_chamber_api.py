@@ -7,6 +7,9 @@ side effects.
 from __future__ import annotations
 
 import os
+import json
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request
@@ -56,6 +59,29 @@ def _context():
     except RuntimeError as exc:
         return None, None, (jsonify({"error": str(exc)}), 503)
     return client, user_id, None
+
+
+
+def _invoke_worker(access_token: str, limit: int = 5):
+    """Invoke the RLS-scoped Supabase Edge Function using the caller JWT."""
+    base_url = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+    publishable_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
+    if not base_url or not publishable_key:
+        return None, "worker invocation is not configured"
+    endpoint = base_url + "/functions/v1/timeoe-chamber-worker"
+    payload = json.dumps({"limit": min(max(int(limit), 1), 10)}).encode("utf-8")
+    req = urllib.request.Request(endpoint, data=payload, method="POST", headers={
+        "Authorization": "Bearer " + access_token,
+        "apikey": publishable_key,
+        "Content-Type": "application/json",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=12) as response:
+            return json.loads(response.read().decode("utf-8")), None
+    except urllib.error.HTTPError as exc:
+        return None, "worker returned HTTP " + str(exc.code)
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        return None, "worker invocation failed: " + type(exc).__name__
 
 
 def _business_access(client, user_id: str, business_id: str | None):
@@ -224,7 +250,15 @@ def create_simulation_run(scenario_id: str):
     created = client.table("timeoe_simulation_runs").insert(run).execute().data or []
     if not created:
         return _json_error("simulation run could not be queued", 500)
-    return jsonify({"item": created[0], "execution": "queued_record_only"}), 202
+
+    scheme, _, access_token = request.headers.get("Authorization", "").partition(" ")
+    worker_result, worker_error = _invoke_worker(access_token) if scheme.lower() == "bearer" else (None, "missing bearer token")
+    return jsonify({
+        "item": created[0],
+        "execution": "worker_invoked" if worker_result is not None else "queued_worker_pending",
+        "worker": worker_result,
+        "worker_error": worker_error,
+    }), 202
 
 
 @bp.get("/scenarios/<scenario_id>/runs")
