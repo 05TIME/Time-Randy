@@ -50,8 +50,11 @@ After applying `supabase/migrations/20261225000100_timeoe_chamber.sql`, the auth
 - `POST /chambers/<chamber_id>/scenarios` — create a scenario with `historical`, `forecast`, `causal`, or `counterfactual` mode
 - `POST /scenarios/<scenario_id>/runs` — queue a simulation-run record
 - `GET /scenarios/<scenario_id>/runs` — list run records
+- `POST /worker/run` — process queued runs using the separate worker secret
 
-All routes except `GET /health` require a valid Supabase Auth bearer token. The server uses the service-role key only on the backend and enforces user/business access checks. Apply the migration before using persistent endpoints. A queued run is a record only: an execution worker, validation and result verification are separate future stages. A forecast or counterfactual does not establish causation and cannot change past events.
+User routes require a valid Supabase Auth bearer token and use the caller JWT with database RLS. The worker route is separately protected by `TIMEOE_CHAMBER_WORKER_SECRET` and uses the server-only `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`). Never expose either secret to browser code. Apply the migration before using persistent endpoints.
+
+The initial worker supports bounded descriptive processing for historical scenarios: it counts events and orders valid timestamps. Forecast, causal and counterfactual runs are moved to `WAITING` until validated mode-specific models and evaluation protocols exist. A completed descriptive run does not establish causation or independently verify source evidence. A counterfactual does not change actual history.
 
 ## Support TIMEŒ
 
