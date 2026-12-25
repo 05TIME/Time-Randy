@@ -37,6 +37,22 @@ Environment configuration template: `.env.example`. Command and event routes und
 
 </details>
 
+## TIMEŒ CHAMBER API
+
+The TIMEŒ CHAMBER workspace stores temporal-analysis chambers, versioned scenario inputs, evidence labels and simulation-run records.
+
+After applying `supabase/migrations/20261225000100_timeoe_chamber.sql`, the authenticated API is available under `/timeoe/chamber`:
+
+- `GET /health` — service readiness (does not verify database connectivity)
+- `GET /chambers` — list the authenticated user's chambers
+- `POST /chambers` — create a chamber (`title`, optional `description`, optional `business_id`)
+- `GET /chambers/<chamber_id>` — read a chamber and its scenarios
+- `POST /chambers/<chamber_id>/scenarios` — create a scenario with `historical`, `forecast`, `causal`, or `counterfactual` mode
+- `POST /scenarios/<scenario_id>/runs` — queue a simulation-run record
+- `GET /scenarios/<scenario_id>/runs` — list run records
+
+All routes except `GET /health` require a valid Supabase Auth bearer token. The server uses the service-role key only on the backend and enforces user/business access checks. Apply the migration before using persistent endpoints. A queued run is a record only: an execution worker, validation and result verification are separate future stages. A forecast or counterfactual does not establish causation and cannot change past events.
+
 ## Support TIMEŒ
 
 If you find our open-source software or baseline research notes and working manuscript useful and would like to support ongoing development, voluntary donations are welcome via Solana.
