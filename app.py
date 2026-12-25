@@ -8,7 +8,6 @@ from airbnb_ops.routes import bp as airbnb_ops_bp
 from chief_of_staff.dashboard import bp as chief_of_staff_dashboard_bp
 from timeoe_api import bp as timeoe_api_bp
 from timeoe_chamber_api import bp as timeoe_chamber_bp
-from timeoe_chamber_worker import bp as timeoe_chamber_worker_bp
 from vercel_path import RestorePublicPath
 
 app = Flask(__name__)
@@ -21,7 +20,6 @@ app.register_blueprint(github_webhook_bp)
 app.register_blueprint(chief_of_staff_dashboard_bp)
 app.register_blueprint(timeoe_api_bp)
 app.register_blueprint(timeoe_chamber_bp)
-app.register_blueprint(timeoe_chamber_worker_bp)
 
 CAUSAL_DB = {
     'btc': {'prediction': "BTC hits $165k by Q2 2026. Causal chain: Fed cuts → liquidity surge → crypto adoption → price explosion. Counterfactual: If no cut, $90k max.", 'branch': "Strong hold timeline."},
