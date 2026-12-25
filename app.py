@@ -10,6 +10,7 @@ from airbnb_ops.persistent_routes import bp as airbnb_persistent_bp
 from chief_of_staff.dashboard import bp as chief_of_staff_dashboard_bp
 from timeoe_api import bp as timeoe_api_bp
 from timeoe_chamber_api import bp as timeoe_chamber_bp
+from timeoe_temporal_routes import bp as timeoe_temporal_bp
 from vercel_path import RestorePublicPath
 
 app = Flask(__name__)
@@ -23,6 +24,7 @@ app.register_blueprint(github_webhook_bp)
 app.register_blueprint(chief_of_staff_dashboard_bp)
 app.register_blueprint(timeoe_api_bp)
 app.register_blueprint(timeoe_chamber_bp)
+app.register_blueprint(timeoe_temporal_bp)
 
 @app.route('/health')
 def health():
