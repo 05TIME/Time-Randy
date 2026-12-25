@@ -1,4 +1,4 @@
-from timeoe_chamber_api import _hauntrace_observations, _invoke_hauntrace
+from timeoe_chamber_api import _hauntrace_observations, _invoke_hauntrace, _record_hauntrace_for_run
 
 
 def test_hauntrace_observations_whitelist_only_temporal_fields():
@@ -48,3 +48,40 @@ def test_hauntrace_bridge_fails_open_as_pending_when_not_configured(monkeypatch)
 
     assert result is None
     assert error == "HAUNTRACE service is not configured"
+
+
+def test_chamber_lookup_failure_does_not_raise_or_block_queued_run():
+    class FailingQuery:
+        def select(self, *_args, **_kwargs):
+            return self
+
+        def eq(self, *_args, **_kwargs):
+            return self
+
+        def limit(self, *_args, **_kwargs):
+            return self
+
+        def execute(self):
+            raise RuntimeError("temporary database outage")
+
+    class FailingClient:
+        def table(self, _name):
+            return FailingQuery()
+
+    result = _record_hauntrace_for_run(
+        FailingClient(),
+        "11111111-1111-4111-8111-111111111111",
+        "caller-token",
+        {
+            "id": "scenario-1",
+            "chamber_id": "chamber-1",
+            "mode": "historical",
+            "events": [{"type": "booking", "timestamp": "2026-12-01"}],
+        },
+        "run-1",
+    )
+
+    assert result == {
+        "status": "failed",
+        "error": "owning chamber lookup failed",
+    }
