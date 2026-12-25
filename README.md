@@ -39,7 +39,7 @@ Environment configuration template: `.env.example`. Command and event routes und
 
 ## Support TIMEŒ
 
-If you find our open-source software or published baseline research useful and would like to support ongoing development, voluntary donations are welcome via Solana.
+If you find our open-source software or baseline research notes and working manuscript useful and would like to support ongoing development, voluntary donations are welcome via Solana.
 
 - **Network:** Solana only (SOL or USDC on Solana)
 - **Address:** `G6MHaPZqC5Mes4Yr84pAbc6GcsFAJ8M7NZptUyPcAfuD`
