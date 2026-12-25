@@ -5,6 +5,7 @@ from airbnb_ops.dashboard_routes import bp as airbnb_dashboard_bp
 from airbnb_ops.finance_routes import bp as airbnb_finance_bp
 from airbnb_ops.github_webhook import bp as github_webhook_bp
 from airbnb_ops.routes import bp as airbnb_ops_bp
+from airbnb_ops.persistent_routes import bp as airbnb_persistent_bp
 from chief_of_staff.dashboard import bp as chief_of_staff_dashboard_bp
 from timeoe_api import bp as timeoe_api_bp
 from timeoe_chamber_api import bp as timeoe_chamber_bp
@@ -13,6 +14,7 @@ from vercel_path import RestorePublicPath
 app = Flask(__name__)
 app.wsgi_app = RestorePublicPath(app.wsgi_app)
 app.register_blueprint(airbnb_ops_bp)
+app.register_blueprint(airbnb_persistent_bp)
 app.register_blueprint(airbnb_finance_bp)
 app.register_blueprint(airbnb_dashboard_bp)
 app.register_blueprint(airbnb_brief_bp)
