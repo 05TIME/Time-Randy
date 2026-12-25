@@ -50,11 +50,11 @@ After applying `supabase/migrations/20261225000100_timeoe_chamber.sql`, the auth
 - `POST /chambers/<chamber_id>/scenarios` — create a scenario with `historical`, `forecast`, `causal`, or `counterfactual` mode
 - `POST /scenarios/<scenario_id>/runs` — queue a simulation-run record
 - `GET /scenarios/<scenario_id>/runs` — list run records
-- `POST /worker/run` — process queued runs using the separate worker secret
+- Supabase Edge Function `POST https://yauaylftivkrhtaiepnu.supabase.co/functions/v1/timeoe-chamber-worker` — process the authenticated user's queued runs
 
-User routes require a valid Supabase Auth bearer token and use the caller JWT with database RLS. The worker route is separately protected by `TIMEOE_CHAMBER_WORKER_SECRET` and uses the server-only `SUPABASE_SECRET_KEY` (or legacy `SUPABASE_SERVICE_ROLE_KEY`). Never expose either secret to browser code. Apply the migration before using persistent endpoints.
+User routes require a valid Supabase Auth bearer token and use the caller JWT with database RLS. The Edge Function also requires a valid Supabase Auth JWT and uses the caller's RLS-scoped access; it does not expose or require a service-role key. Apply the migration before using persistent endpoints.
 
-The initial worker supports bounded descriptive processing for historical scenarios: it counts events and orders valid timestamps. Forecast, causal and counterfactual runs are moved to `WAITING` until validated mode-specific models and evaluation protocols exist. A completed descriptive run does not establish causation or independently verify source evidence. A counterfactual does not change actual history.
+The deployed `timeoe-chamber-worker` Edge Function supports bounded descriptive processing for historical scenarios: it counts events and orders valid timestamps. Forecast, causal and counterfactual runs are moved to `WAITING` until validated mode-specific models and evaluation protocols exist. Invoke it with `POST` and the signed-in user's Supabase access token in the `Authorization: Bearer` header; the optional JSON body accepts `{"limit":5}` (maximum 10). A completed descriptive run does not establish causation or independently verify source evidence. A counterfactual does not change actual history.
 
 ## Support TIMEŒ
 
