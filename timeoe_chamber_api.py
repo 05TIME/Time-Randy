@@ -1,0 +1,237 @@
+"""Authenticated TIMEŒ CHAMBER API.
+
+Creates and stores chambers, scenarios and simulation-run records. This API
+records work only; it does not claim to alter real time or execute external
+side effects.
+"""
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+
+from flask import Blueprint, jsonify, request
+from supabase import create_client
+
+from auth import authenticate_request, authorize_business, unauthorized_response
+
+bp = Blueprint("timeoe_chamber", __name__, url_prefix="/timeoe/chamber")
+
+ANALYSIS_MODES = {"historical", "forecast", "causal", "counterfactual"}
+EVIDENCE_STATUSES = {
+    "Established", "Supported", "Inconclusive", "Refuted",
+    "Theoretical", "Experimental target", "Speculative",
+}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _client():
+    url = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
+    key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    if not url or not key:
+        raise RuntimeError("SUPABASE_URL and SUPABASE_SECRET_KEY are required")
+    return create_client(url, key)
+
+
+def _context():
+    try:
+        user_id = authenticate_request()
+    except PermissionError as exc:
+        return None, None, (unauthorized_response(str(exc)), 401)
+    except RuntimeError as exc:
+        return None, None, (jsonify({"error": str(exc)}), 503)
+    try:
+        client = _client()
+    except RuntimeError as exc:
+        return None, None, (jsonify({"error": str(exc)}), 503)
+    return client, user_id, None
+
+
+def _business_access(client, user_id: str, business_id: str | None):
+    if not business_id:
+        return None
+    try:
+        allowed = authorize_business(client, user_id, business_id)
+    except Exception:
+        return jsonify({"error": "business access could not be verified"}), 503
+    if not allowed:
+        return jsonify({"error": "forbidden"}), 403
+    return None
+
+
+def _json_error(message: str, status: int = 400):
+    return jsonify({"error": message}), status
+
+
+def _owned_chamber(client, user_id: str, chamber_id: str):
+    rows = (
+        client.table("timeoe_chambers").select("*")
+        .eq("id", chamber_id).eq("owner_id", user_id).limit(1).execute().data or []
+    )
+    return rows[0] if rows else None
+
+
+@bp.get("/health")
+def chamber_health():
+    return jsonify({"service": "TIMEŒ CHAMBER", "status": "ready", "persistence": "Supabase required"})
+
+
+@bp.get("/chambers")
+def list_chambers():
+    client, user_id, error = _context()
+    if error:
+        return error
+    business_id = request.args.get("business_id")
+    denied = _business_access(client, user_id, business_id)
+    if denied:
+        return denied
+    query = client.table("timeoe_chambers").select("*")
+    query = query.eq("business_id", business_id) if business_id else query.eq("owner_id", user_id)
+    rows = query.order("updated_at", desc=True).limit(100).execute().data or []
+    return jsonify({"items": rows, "count": len(rows)})
+
+
+@bp.post("/chambers")
+def create_chamber():
+    client, user_id, error = _context()
+    if error:
+        return error
+    body = request.get_json(silent=True) or {}
+    title = body.get("title")
+    if not isinstance(title, str) or not title.strip():
+        return _json_error("title is required")
+    business_id = body.get("business_id")
+    denied = _business_access(client, user_id, business_id)
+    if denied:
+        return denied
+    row = {
+        "owner_id": user_id,
+        "business_id": business_id,
+        "title": title.strip()[:160],
+        "description": str(body.get("description") or "")[:4000],
+        "status": "draft",
+        "version": 1,
+        "created_at": _now(),
+        "updated_at": _now(),
+    }
+    created = client.table("timeoe_chambers").insert(row).execute().data or []
+    if not created:
+        return _json_error("chamber could not be created", 500)
+    return jsonify({"item": created[0]}), 201
+
+
+@bp.get("/chambers/<chamber_id>")
+def get_chamber(chamber_id: str):
+    client, user_id, error = _context()
+    if error:
+        return error
+    chamber = _owned_chamber(client, user_id, chamber_id)
+    if not chamber:
+        return _json_error("chamber not found", 404)
+    scenarios = (
+        client.table("timeoe_scenarios").select("*")
+        .eq("chamber_id", chamber_id).order("created_at", desc=True).limit(100).execute().data or []
+    )
+    return jsonify({"item": chamber, "scenarios": scenarios})
+
+
+@bp.post("/chambers/<chamber_id>/scenarios")
+def create_scenario(chamber_id: str):
+    client, user_id, error = _context()
+    if error:
+        return error
+    chamber = _owned_chamber(client, user_id, chamber_id)
+    if not chamber:
+        return _json_error("chamber not found", 404)
+    body = request.get_json(silent=True) or {}
+    name = body.get("name")
+    mode = body.get("mode", "historical")
+    if not isinstance(name, str) or not name.strip():
+        return _json_error("name is required")
+    if mode not in ANALYSIS_MODES:
+        return _json_error("mode must be historical, forecast, causal, or counterfactual")
+    time_range = body.get("time_range") or {}
+    start_at, end_at = time_range.get("start_at"), time_range.get("end_at")
+    if start_at and end_at:
+        try:
+            if datetime.fromisoformat(start_at.replace("Z", "+00:00")) > datetime.fromisoformat(end_at.replace("Z", "+00:00")):
+                return _json_error("time_range.start_at must be before end_at")
+        except (AttributeError, TypeError, ValueError):
+            return _json_error("time_range dates must be ISO-8601 strings")
+    evidence = body.get("evidence") or []
+    if not isinstance(evidence, list):
+        return _json_error("evidence must be an array")
+    for item in evidence:
+        if not isinstance(item, dict) or item.get("status") not in EVIDENCE_STATUSES:
+            return _json_error("each evidence item must use an approved evidence status")
+    row = {
+        "chamber_id": chamber_id,
+        "owner_id": user_id,
+        "name": name.strip()[:160],
+        "mode": mode,
+        "time_range": time_range,
+        "events": body.get("events") if isinstance(body.get("events"), list) else [],
+        "variables": body.get("variables") if isinstance(body.get("variables"), list) else [],
+        "assumptions": body.get("assumptions") if isinstance(body.get("assumptions"), list) else [],
+        "evidence": evidence,
+        "version": 1,
+        "status": "draft",
+    }
+    created = client.table("timeoe_scenarios").insert(row).execute().data or []
+    if not created:
+        return _json_error("scenario could not be created", 500)
+    return jsonify({"item": created[0]}), 201
+
+
+@bp.post("/scenarios/<scenario_id>/runs")
+def create_simulation_run(scenario_id: str):
+    client, user_id, error = _context()
+    if error:
+        return error
+    scenarios = (
+        client.table("timeoe_scenarios").select("*")
+        .eq("id", scenario_id).eq("owner_id", user_id).limit(1).execute().data or []
+    )
+    if not scenarios:
+        return _json_error("scenario not found", 404)
+    scenario = scenarios[0]
+    body = request.get_json(silent=True) or {}
+    run = {
+        "scenario_id": scenario_id,
+        "owner_id": user_id,
+        "mode": scenario["mode"],
+        "status": "QUEUED",
+        "inputs": body.get("inputs") if isinstance(body.get("inputs"), dict) else {},
+        "provenance": body.get("provenance") if isinstance(body.get("provenance"), list) else [],
+        "assumptions": scenario.get("assumptions") or [],
+        "model_version": str(body.get("model_version") or "unspecified")[:120],
+        "limitations": body.get("limitations") if isinstance(body.get("limitations"), list) else [
+            "A forecast or counterfactual simulation is not proof of causation.",
+            "This record does not alter past or future events.",
+        ],
+    }
+    created = client.table("timeoe_simulation_runs").insert(run).execute().data or []
+    if not created:
+        return _json_error("simulation run could not be queued", 500)
+    return jsonify({"item": created[0], "execution": "queued_record_only"}), 202
+
+
+@bp.get("/scenarios/<scenario_id>/runs")
+def list_simulation_runs(scenario_id: str):
+    client, user_id, error = _context()
+    if error:
+        return error
+    scenario = (
+        client.table("timeoe_scenarios").select("id")
+        .eq("id", scenario_id).eq("owner_id", user_id).limit(1).execute().data or []
+    )
+    if not scenario:
+        return _json_error("scenario not found", 404)
+    rows = (
+        client.table("timeoe_simulation_runs").select("*")
+        .eq("scenario_id", scenario_id).eq("owner_id", user_id)
+        .order("created_at", desc=True).limit(100).execute().data or []
+    )
+    return jsonify({"items": rows, "count": len(rows)})
