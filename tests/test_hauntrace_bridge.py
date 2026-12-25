@@ -4,7 +4,7 @@ from timeoe_chamber_api import _hauntrace_observations, _invoke_hauntrace
 def test_hauntrace_observations_whitelist_only_temporal_fields():
     observations = _hauntrace_observations([
         {
-            "id": "event-1",
+            "id": "guest-private-id",
             "type": "booking",
             "timestamp": "2026-12-01T10:00:00Z",
             "guest_name": "must not be copied",
@@ -12,6 +12,7 @@ def test_hauntrace_observations_whitelist_only_temporal_fields():
         },
         "malformed-event",
         {"event_type": "maintenance", "occurred_at": "2026-12-02"},
+        {"type": "personal note", "timestamp": "private free text"},
     ])
 
     assert observations == [
@@ -24,6 +25,11 @@ def test_hauntrace_observations_whitelist_only_temporal_fields():
             "eventId": "event-3",
             "eventType": "maintenance",
             "timestamp": "2026-12-02",
+        },
+        {
+            "eventId": "event-4",
+            "eventType": "unspecified",
+            "timestamp": "invalid",
         },
     ]
     assert all(set(item) == {"eventId", "eventType", "timestamp"} for item in observations)
