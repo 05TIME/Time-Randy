@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import os
 import json
+import uuid
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
@@ -252,12 +254,19 @@ def create_simulation_run(scenario_id: str):
         return _json_error("simulation run could not be queued", 500)
 
     scheme, _, access_token = request.headers.get("Authorization", "").partition(" ")
+    hauntrace = (
+        _record_hauntrace_for_run(client, user_id, access_token, scenario, str(created[0]["id"]))
+        if scheme.lower() == "bearer"
+        else {"status": "failed", "error": "missing bearer token"}
+    )
     worker_result, worker_error = _invoke_worker(access_token) if scheme.lower() == "bearer" else (None, "missing bearer token")
+    created[0]["hauntrace_trace_id"] = hauntrace.get("trace_id")
     return jsonify({
         "item": created[0],
         "execution": "worker_invoked" if worker_result is not None else "queued_worker_pending",
         "worker": worker_result,
         "worker_error": worker_error,
+        "hauntrace": hauntrace,
     }), 202
 
 
@@ -278,3 +287,42 @@ def list_simulation_runs(scenario_id: str):
         .order("created_at", desc=True).limit(100).execute().data or []
     )
     return jsonify({"items": rows, "count": len(rows)})
+
+
+@bp.get("/scenarios/<scenario_id>/runs/<run_id>/trace")
+def get_simulation_run_trace(scenario_id: str, run_id: str):
+    client, user_id, error = _context()
+    if error:
+        return error
+    rows = (
+        client.table("timeoe_simulation_runs").select("id,scenario_id,hauntrace_trace_id")
+        .eq("id", run_id).eq("scenario_id", scenario_id).eq("owner_id", user_id)
+        .limit(1).execute().data or []
+    )
+    if not rows:
+        return _json_error("simulation run not found", 404)
+    trace_id = rows[0].get("hauntrace_trace_id")
+    if not trace_id:
+        return jsonify({"status": "not_available", "reason": "No HAUNTRACE trace is linked to this run."}), 409
+    chambers = (
+        client.table("timeoe_scenarios").select("chamber_id")
+        .eq("id", scenario_id).eq("owner_id", user_id).limit(1).execute().data or []
+    )
+    if not chambers:
+        return _json_error("scenario not found", 404)
+    chamber = (
+        client.table("timeoe_chambers").select("business_id")
+        .eq("id", chambers[0]["chamber_id"]).eq("owner_id", user_id).limit(1).execute().data or []
+    )
+    if not chamber:
+        return _json_error("chamber not found", 404)
+    business_id = chamber[0].get("business_id") or user_id
+    scheme, _, access_token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not access_token:
+        return unauthorized_response("missing bearer token")
+    query = urllib.parse.urlencode({"businessId": str(business_id)})
+    path = "/v1/traces/" + urllib.parse.quote(str(trace_id), safe="") + "?" + query
+    result, invoke_error = _invoke_hauntrace(access_token, "GET", path)
+    if invoke_error or result is None:
+        return jsonify({"status": "unavailable", "error": invoke_error or "HAUNTRACE returned no response"}), 503
+    return jsonify(result)
