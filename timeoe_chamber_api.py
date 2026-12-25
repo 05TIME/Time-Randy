@@ -27,12 +27,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _client():
+def _client(access_token: str):
+    """Create a request-scoped client that relies on user JWT + database RLS.
+
+    No service-role credential is required or exposed by this API.
+    """
     url = (os.environ.get("SUPABASE_URL") or "").rstrip("/")
-    key = os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    key = os.environ.get("SUPABASE_PUBLISHABLE_KEY") or os.environ.get("SUPABASE_ANON_KEY")
     if not url or not key:
-        raise RuntimeError("SUPABASE_URL and SUPABASE_SECRET_KEY are required")
-    return create_client(url, key)
+        raise RuntimeError("SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY are required")
+    client = create_client(url, key)
+    client.postgrest.auth(access_token)
+    return client
 
 
 def _context():
@@ -42,8 +48,11 @@ def _context():
         return None, None, (unauthorized_response(str(exc)), 401)
     except RuntimeError as exc:
         return None, None, (jsonify({"error": str(exc)}), 503)
+    scheme, _, access_token = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer" or not access_token:
+        return None, None, (unauthorized_response("missing bearer token"), 401)
     try:
-        client = _client()
+        client = _client(access_token)
     except RuntimeError as exc:
         return None, None, (jsonify({"error": str(exc)}), 503)
     return client, user_id, None
