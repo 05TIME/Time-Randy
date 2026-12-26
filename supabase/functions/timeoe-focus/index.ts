@@ -72,11 +72,15 @@ Deno.serve(async (req: Request) => {
       const { data, error } = await db.from("timeoe_focus_sessions")
         .select("state,duration_seconds,completed_at").eq("telegram_user_id", userId).eq("state", "completed");
       if (error) throw error;
+      const { data: active, error: activeError } = await db.from("timeoe_focus_sessions")
+        .select("id,state,accumulated_seconds").eq("telegram_user_id", userId).in("state", ["running", "paused"]).maybeSingle();
+      if (activeError) throw activeError;
       const sessions = data ?? [];
       return json({
         ok: true,
         verified_sessions: sessions.length,
         verified_focus_minutes: Math.floor(sessions.reduce((sum, row) => sum + row.duration_seconds, 0) / 60),
+        active_session: active ?? null,
         token_rewards_enabled: false,
         focus_points: 0,
       });
