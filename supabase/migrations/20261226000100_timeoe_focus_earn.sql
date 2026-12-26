@@ -56,9 +56,12 @@ grant all on public.timeoe_focus_sessions to service_role;
 grant all on public.timeoe_focus_events to service_role;
 
 -- Explicit deny policies make the intended access boundary visible to advisors.
+drop policy if exists "focus accounts are service managed" on public.timeoe_focus_accounts;
 create policy "focus accounts are service managed" on public.timeoe_focus_accounts
   for all to anon, authenticated using (false) with check (false);
+drop policy if exists "focus sessions are service managed" on public.timeoe_focus_sessions;
 create policy "focus sessions are service managed" on public.timeoe_focus_sessions
   for all to anon, authenticated using (false) with check (false);
+drop policy if exists "focus events are service managed" on public.timeoe_focus_events;
 create policy "focus events are service managed" on public.timeoe_focus_events
   for all to anon, authenticated using (false) with check (false);
